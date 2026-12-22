@@ -28,3 +28,35 @@ Run the following command in your terminal or prompt to install all required dep
 
 ```bash
 pip install pandas requests lxml numpy
+
+```
+
+---
+
+
+# Struttura e modelli della ricerca
+
+Confronto tra **Llama 3.1**, **Phi4-mini** e **Gemma4 (e2b)**.
+
+## Cartelle
+
+| Cartella | Contenuto |
+|---|---|
+| `data/` | Dataset originali (`jobs`, `users`, `user_history`, `apps`) |
+| `data/utenti/` | Utenti arricchiti con i dati demografici, prodotti dal notebook |
+| `data/processed/` | Dati preparati per il VAE |
+| `preparazione_dati/` | Notebook che crea i file in `data/utenti/` |
+| `esperimento1/` | Esperimento 1: `ESPERIMENTO1.py` e `risultati/` dei tre modelli |
+| `esperimento1/versione_precedente/` | Prima versione dell'esperimento 1: script, risultati e grafici |
+| `esperimento2/` | Esperimento 2 (confronto con le candidature reali): script, `risultati/`, `grafici/` |
+| `confronto_modelli/` | Script, tabelle e grafici che confrontano i modelli su entrambi gli esperimenti |
+| `VAE/` | Modello VAErec |
+| `archivio/` | Materiale fuori dalla ricerca finale: Gemma2, Phi3, vecchi confronti, prove iniziali |
+
+## Note
+
+- Gli script `.py` si possono lanciare da qualsiasi cartella: i percorsi partono sempre dalla cartella principale.
+- I notebook usano percorsi relativi alla propria cartella.
+- `confronto_modelli/grafici_esperimento2_gemma4.py`, nonostante il nome, riguarda entrambi gli esperimenti e più modelli.
+- `data/users_demographics_complete.csv` (usato dal VAE) e `data/utenti/users_demographics_complete.csv` hanno lo stesso nome ma contenuto diverso: non vanno scambiati.
+- I file `.csv` e `.tsv` sono esclusi da Git: dataset e risultati vanno salvati altrove.

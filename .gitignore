@@ -1,3 +1,24 @@
+# Jupyter e Python
 .ipynb_checkpoints/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Dataset e risultati tabellari
+data/
 *.csv
 *.tsv
+
+# Log degli addestramenti (Weights & Biases)
+wandb/
+
+# Chiavi e impostazioni locali
+.env
+
+# File di sistema ed editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
