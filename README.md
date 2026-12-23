@@ -48,15 +48,20 @@ Confronto tra **Llama 3.1**, **Phi4-mini** e **Gemma4 (e2b)**.
 | `preparazione_dati/` | Notebook che crea i file in `data/utenti/` |
 | `esperimento1/` | Esperimento 1: `ESPERIMENTO1.py` e `risultati/` dei tre modelli |
 | `esperimento1/versione_precedente/` | Prima versione dell'esperimento 1: script, risultati e grafici |
-| `esperimento2/` | Esperimento 2 (confronto con le candidature reali): script, `risultati/`, `grafici/` |
+| `esperimento2/` | Esperimento 2 (confronto con le candidature reali): `ESPERIMENTO2.py`, `risultati/`, `grafici/` |
+| `esperimento2/VAE_ESPERIMENTO2.py` | Valutazione del VAE sugli stessi casi (da completare: caricamento del modello) |
+| `esperimento2/prova_classifica_intera/` | Versione precedente, che chiedeva tutta la classifica in una volta sola |
+| `analisi/` | `ANALISI.py`: statistiche finali sui due esperimenti; i risultati sono in `tabelle/` |
 | `confronto_modelli/` | Script, tabelle e grafici che confrontano i modelli su entrambi gli esperimenti |
-| `VAE/` | Modello VAErec |
+| `VAE/` | Modello VAErec: `prepara_dati_corretti.py` prepara i dati, `train.py` addestra e salva in `modelli/` |
 | `archivio/` | Materiale fuori dalla ricerca finale: Gemma2, Phi3, vecchi confronti, prove iniziali |
 
 ## Note
 
 - Gli script `.py` si possono lanciare da qualsiasi cartella: i percorsi partono sempre dalla cartella principale.
 - I notebook usano percorsi relativi alla propria cartella.
+- Nell'esperimento 2 il modello sceglie un lavoro alla volta da un elenco rimescolato: chiedendo tutta la classifica insieme, Gemma4 ricopiava l'elenco nel 77% dei casi.
+- Il modello si sceglie al lancio: `python esperimento2/ESPERIMENTO2.py phi4-mini` (oppure `llama3.1`, `gemma4:e2b`).
 - `confronto_modelli/grafici_esperimento2_gemma4.py`, nonostante il nome, riguarda entrambi gli esperimenti e più modelli.
 - `data/users_demographics_complete.csv` (usato dal VAE) e `data/utenti/users_demographics_complete.csv` hanno lo stesso nome ma contenuto diverso: non vanno scambiati.
-- I file `.csv` e `.tsv` sono esclusi da Git: dataset e risultati vanno salvati altrove.
+- I file `.csv` e `.tsv` e i modelli addestrati (`.pt`) sono esclusi da Git: vanno salvati altrove.

@@ -1,3 +1,8 @@
+import json
+import os
+import random
+import time
+
 import numpy as np
 import wandb
 import argparse
@@ -41,6 +46,13 @@ def parse_arguments():
         "--rep_eval_interval", type=int, default=40, help="# epochs between evaluating Representation Neutrality"
     )
     parser.add_argument("--device", type=str, default="cuda:0", help="Name of the device used for computation")
+
+    parser.add_argument("--seed", type=int, default=None, help="Seed for reproducible training")
+    parser.add_argument("--save_path", type=str, default="", help="Where to save the trained model (.pt) and its metrics")
+
+    parser.add_argument(
+        "--val_interval", type=int, default=0, help="# epochs between quick validation NDCG checks (0 = off)"
+    )
 
     # PREPROCESSING AND DATA
     # Note: Integrated preprocessing has limited support and assumes standard filenames.
@@ -96,6 +108,11 @@ def parse_arguments():
 
 
 def run(args):
+    if args.seed is not None:
+        random.seed(args.seed)
+        np.random.seed(args.seed)
+        torch.manual_seed(args.seed)
+        torch.cuda.manual_seed_all(args.seed)
 
     # Pre-process datasets
     user_split = not args.item_split
@@ -189,12 +206,22 @@ def run(args):
         csr=args.csr,
     )
 
+    run_settings.val_interval = args.val_interval
+    run_settings.save_best = (
+        (lambda: save_model(args, vae, vae_settings, suffix="_migliore")) if args.save_path else None
+    )
+
     # Train model
     # Turn off logging during training if train_eval is set to false
     verbose_setting = vae.c.verbose
     if not args.train_eval:
         vae.c.verbose = False
+    start = time.time()
     train_model(run_settings)
+    train_seconds = time.time() - start
+    print(f"Training: {train_seconds:.0f} s", flush=True)
+    if args.save_path:
+        save_model(args, vae, vae_settings)
     # Revert verbose setting
     vae.c.verbose = verbose_setting
 
@@ -210,10 +237,33 @@ def run(args):
         test=True,
     )
 
+    if args.save_path:
+        save_metrics(args, test_log, train_seconds)
+
     # Log test results and close log
     if vae.c.verbose:
         wandb.log(test_log)
         wandb.finish()
+
+
+def save_model(args, vae, vae_settings, suffix=""):
+    path = os.path.splitext(args.save_path)[0] + suffix + ".pt"
+    os.makedirs(os.path.dirname(args.save_path) or ".", exist_ok=True)
+    torch.save(
+        {"state_dict": vae.state_dict(), "settings": dict(vars(vae_settings)), "args": dict(vars(args))},
+        path,
+    )
+    print(f"Model saved: {path}", flush=True)
+
+
+def save_metrics(args, test_log, train_seconds):
+    def to_float(v):
+        return float(np.mean(v.detach().cpu().numpy() if torch.is_tensor(v) else v))
+
+    metrics = {k: to_float(v) for k, v in test_log.items()}
+    metrics["train_seconds"] = train_seconds
+    with open(os.path.splitext(args.save_path)[0] + "_metriche.json", "w", encoding="utf-8") as f:
+        json.dump(metrics, f, indent=2)
 
 
 def preprocess_datasets(args, user_split):
@@ -276,7 +326,30 @@ def init_model_and_optimizers(vae_settings, discriminate, weight_decay):
     return vae, opt_vae, opt_adv
 
 
+@torch.no_grad()
+def quick_val_ndcg(settings):
+    """NDCG@k on the validation set, same definition as ndcg_at_k but computed on the GPU."""
+    vae, k = settings.vae, settings.k
+    was_training = vae.training
+    vae.eval()
+    scores = []
+    for x, y, s in settings.val_loader:
+        x = x.to(vae.c.device)
+        y = torch.as_tensor(y).to(vae.c.device)
+        _, _, probs = vae(x, s.to(device=vae.c.device, dtype=torch.float32), {}, decode=True)
+        has_target = y.sum(dim=1) > 0
+        y = y[has_target]
+        top = probs.masked_fill(x > 0, -float("inf"))[has_target].topk(k, dim=1).indices
+        discount = 1.0 / torch.log2(torch.arange(2, k + 2, device=y.device, dtype=torch.float32))
+        dcg = (y.gather(1, top) * discount).sum(dim=1)
+        idcg = discount.cumsum(0)[y.sum(dim=1).long().clamp(max=k) - 1]
+        scores.append(dcg / idcg)
+    vae.train(was_training)
+    return torch.cat(scores).mean().item()
+
+
 def train_model(settings):
+    best_ndcg = -1.0
     vae = settings.vae
     vae.to(vae.c.device)
     virtual_counter = 1
@@ -354,6 +427,15 @@ def train_model(settings):
                 train_zbs_s=zbs,
                 train_s_s=sensitive_targets,
             )
+
+        # Quick check on the validation set
+        if settings.val_interval and (epoch + 1) % settings.val_interval == 0:
+            ndcg = quick_val_ndcg(settings)
+            print(f"Epoch {epoch + 1}/{settings.n_epochs} | val NDCG@{settings.k} {ndcg:.4f}", flush=True)
+            if ndcg > best_ndcg:
+                best_ndcg = ndcg
+                if settings.save_best:
+                    settings.save_best()
 
         # Update wand
         if vae.c.verbose:

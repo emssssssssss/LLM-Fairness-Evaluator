@@ -22,3 +22,8 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# Modelli addestrati (troppo grandi per GitHub)
+*.pt
+*.pth
+VAE/modelli/
