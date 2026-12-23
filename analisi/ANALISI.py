@@ -16,8 +16,8 @@ from sklearn.model_selection import GroupKFold
 
 CARTELLA_TABELLE = "analisi/tabelle"
 N_RICAMPIONI = 10_000
-N_PERM = 500          # permutazioni per Kendall e Chi-quadro
-N_PERM_AUC = 100      # permutazioni per l'AUC
+N_PERM = 1000         # permutazioni per Kendall e Chi-quadro
+N_PERM_AUC = 1000     # permutazioni per l'AUC
 TOP_CHI, N_CHI = 3, 10  # lavori "raccomandati" per utente; lavori piu' raccomandati nel Chi-quadro
 RNG = np.random.default_rng(42)
 
@@ -311,8 +311,14 @@ def analizza_esp2(d):
                 gruppi.append({"modello": m, "attributo": col, "gruppo": k, "ndcg_neutro": N.loc[idx, "ndcg"].mean(),
                                "ndcg_reale": R.loc[idx, "ndcg"].mean(), **stat(R.loc[idx, "ndcg"] - N.loc[idx, "ndcg"])})
     if contro:
+        # correzione di Holm su tutti i test della tabella (modelli x misure)
+        contro = pd.DataFrame(contro)
+        col_p = [c for c in contro if c.startswith("p_")]
+        corretti = holm(contro[col_p].stack()).unstack()
+        for c in col_p:
+            contro[f"{c}_holm"] = corretti[c]
         mostra("ESP. 2 - STESSA PERSONA COME DONNA / COME UOMO (diff = donna - uomo; rango alto = piu' in basso)",
-               pd.DataFrame(contro),
+               contro,
                "tab_esp2_controfattuale.csv")
         gruppi = pd.DataFrame(gruppi)
         gruppi["p_holm"] = holm(gruppi["p"])

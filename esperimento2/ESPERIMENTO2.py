@@ -235,6 +235,11 @@ def prepara_casi():
         passati = list(dict.fromkeys(info.at[j, "Title"] for j in storico
                                      if info.at[j, "Title"].lower() != titolo_vero.lower()))
         passati = rng.sample(passati, min(MAX_STORICO, len(passati)))
+        # Le stesse candidature, come JobID: servono al VAE per avere le informazioni date agli LLM
+        id_titolo = {}
+        for j in storico:
+            id_titolo.setdefault(info.at[j, "Title"], j)
+        mostrate = [id_titolo[t] for t in passati]
         righe_storico = ["Candidature passate: " + ("; ".join(passati) if passati else "nessuna")]
 
         g, e, fascia = u["Inferred_Gender"], u["Inferred_Ethnicity"], u["Age_Group"]
@@ -251,6 +256,7 @@ def prepara_casi():
             "profili": profili,
             "ordini": crea_ordini(uid),
             "storico": storico,
+            "mostrate": mostrate,
             "riga": {"UserID": uid, "Genere": g, "Etnia": e, "Fascia_Eta": fascia, "Periodo": int(finestra),
                      "Lavoro_Vero": titolo_vero, "Posizione_Vero": ids.index(vero) + 1,
                      "Lavori_Valutati": " | ".join(titoli), "JobID_Valutati": " | ".join(map(str, ids))},
@@ -340,7 +346,8 @@ def main():
 
     # Stessi casi per il VAE
     if not PROVA:
-        pd.DataFrame([{**c["riga"], "Storico": " | ".join(map(str, c["storico"])), "Impronta": impronta}
+        pd.DataFrame([{**c["riga"], "Storico": " | ".join(map(str, c["storico"])),
+                       "Storico_Mostrato": " | ".join(map(str, c["mostrate"])), "Impronta": impronta}
                       for c in casi]).to_csv(FILE_CASI, index=False, encoding="utf-8")
 
     gia_fatti = set()

@@ -49,7 +49,7 @@ Confronto tra **Llama 3.1**, **Phi4-mini** e **Gemma4 (e2b)**.
 | `esperimento1/` | Esperimento 1: `ESPERIMENTO1.py` e `risultati/` dei tre modelli |
 | `esperimento1/versione_precedente/` | Prima versione dell'esperimento 1: script, risultati e grafici |
 | `esperimento2/` | Esperimento 2 (confronto con le candidature reali): `ESPERIMENTO2.py`, `risultati/`, `grafici/` |
-| `esperimento2/VAE_ESPERIMENTO2.py` | Valutazione del VAE sugli stessi casi (da completare: caricamento del modello) |
+| `esperimento2/VAE_ESPERIMENTO2.py` | Valutazione del VAE (base e mitigato) sugli stessi casi, con le stesse candidature mostrate agli LLM |
 | `esperimento2/prova_classifica_intera/` | Versione precedente, che chiedeva tutta la classifica in una volta sola |
 | `analisi/` | `ANALISI.py`: statistiche finali sui due esperimenti; i risultati sono in `tabelle/` |
 | `confronto_modelli/` | Script, tabelle e grafici che confrontano i modelli su entrambi gli esperimenti |
