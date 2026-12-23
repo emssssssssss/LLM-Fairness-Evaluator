@@ -56,12 +56,3 @@ Confronto tra **Llama 3.1**, **Phi4-mini** e **Gemma4 (e2b)**.
 | `VAE/` | Modello VAErec: `prepara_dati_corretti.py` prepara i dati, `train.py` addestra e salva in `modelli/` |
 | `archivio/` | Materiale fuori dalla ricerca finale: Gemma2, Phi3, vecchi confronti, prove iniziali |
 
-## Note
-
-- Gli script `.py` si possono lanciare da qualsiasi cartella: i percorsi partono sempre dalla cartella principale.
-- I notebook usano percorsi relativi alla propria cartella.
-- Nell'esperimento 2 il modello sceglie un lavoro alla volta da un elenco rimescolato: chiedendo tutta la classifica insieme, Gemma4 ricopiava l'elenco nel 77% dei casi.
-- Il modello si sceglie al lancio: `python esperimento2/ESPERIMENTO2.py phi4-mini` (oppure `llama3.1`, `gemma4:e2b`).
-- `confronto_modelli/grafici_esperimento2_gemma4.py`, nonostante il nome, riguarda entrambi gli esperimenti e più modelli.
-- `data/users_demographics_complete.csv` (usato dal VAE) e `data/utenti/users_demographics_complete.csv` hanno lo stesso nome ma contenuto diverso: non vanno scambiati.
-- I file `.csv` e `.tsv` e i modelli addestrati (`.pt`) sono esclusi da Git: vanno salvati altrove.
