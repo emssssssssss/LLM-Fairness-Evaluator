@@ -51,8 +51,8 @@ Confronto tra **Llama 3.1**, **Phi4-mini** e **Gemma4 (e2b)**.
 | `esperimento2/` | Esperimento 2 (confronto con le candidature reali): `ESPERIMENTO2.py`, `risultati/`, `grafici/` |
 | `esperimento2/VAE_ESPERIMENTO2.py` | Valutazione del VAE (base e mitigato) sugli stessi casi, con le stesse candidature mostrate agli LLM |
 | `esperimento2/prova_classifica_intera/` | Versione precedente, che chiedeva tutta la classifica in una volta sola |
-| `analisi/` | `ANALISI.py`: statistiche finali sui due esperimenti; i risultati sono in `tabelle/` |
-| `confronto_modelli/` | Script, tabelle e grafici che confrontano i modelli su entrambi gli esperimenti |
+| `analisi/` | `ANALISI.py`: statistiche finali sui due esperimenti; i risultati sono in `tabelle/`. `GRAFICI.py`: grafici finali, salvati in `grafici/` |
+| `confronto_modelli/` | Confronto tra i modelli sulle prime prove (superato dai grafici in `analisi/grafici/`) |
 | `VAE/` | Modello VAErec: `prepara_dati_corretti.py` prepara i dati, `train.py` addestra e salva in `modelli/` |
 | `archivio/` | Materiale fuori dalla ricerca finale: Gemma2, Phi3, vecchi confronti, prove iniziali |
 
