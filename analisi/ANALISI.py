@@ -6,6 +6,7 @@ os.chdir(Path(__file__).resolve().parents[1])
 
 import glob
 import re
+import sys
 
 import numpy as np
 import pandas as pd
@@ -325,9 +326,137 @@ def analizza_esp2(d):
         mostra("ESP. 2 - NDCG PER GRUPPO (diff = con dati sensibili - senza)", gruppi, "tab_esp2_ndcg_gruppi.csv")
 
 
+# ==============================================================================
+# CALCOLI AGGIUNTIVI (usati nei capitoli 4 e 5 della tesi)
+# Vengono dopo tutto il resto, cosi' non cambiano i numeri casuali delle analisi sopra.
+# Per lanciare solo questi: python analisi/ANALISI.py extra
+# ==============================================================================
+CONFRONTO = ["Solo_storico", "Reale_con_storico"]   # VAE e LLM con le stesse candidature passate
+
+
+def test_gruppi(valori, g):
+    """Differenza tra due gruppi di persone DIVERSE: IC bootstrap e p-value rimescolando i gruppi."""
+    v, g = np.asarray(valori, float), np.asarray(g, bool)
+    a, b = v[g], v[~g]
+    diff = a.mean() - b.mean()
+    boot = (a[RNG.integers(0, len(a), (N_RICAMPIONI, len(a)))].mean(1)
+            - b[RNG.integers(0, len(b), (N_RICAMPIONI, len(b)))].mean(1))
+    nulle = np.empty(N_RICAMPIONI)
+    for i in range(N_RICAMPIONI):
+        q = RNG.permutation(g)
+        nulle[i] = v[q].mean() - v[~q].mean()
+    p = (1 + (np.abs(nulle) >= abs(diff) - 1e-12).sum()) / (N_RICAMPIONI + 1)
+    return dict(n_gruppo=int(g.sum()), n_riferimento=int((~g).sum()), diff=diff,
+                ic_basso=np.quantile(boot, .025), ic_alto=np.quantile(boot, .975), p=p)
+
+
+def ndcg_regola(punti, vero):
+    """NDCG medio di una regola che ordina i lavori per punteggio; i pari merito valgono la media."""
+    ris = []
+    for s, v in zip(punti, vero):
+        s = np.asarray(s, float)
+        sopra, pari = int((s > s[v]).sum()), int((s == s[v]).sum())
+        ris.append(np.mean(1 / np.log2(np.arange(sopra + 1, sopra + pari + 1) + 1)))
+    return float(np.mean(ris))
+
+
+def extra_esp1(d):
+    righe, primo = [], []
+    for m, dm in d.groupby("modello"):
+        top = {(u, c): r for u, c, r in zip(dm["UserID"], dm["condizione"], dm["classifica"])}
+        primo.append({"modello": m, "primo_lavoro_nella_top5": np.mean([1 in r for r in top.values()]), "a_caso": 5 / 15})
+        for nome, coppie in CONTRASTI.items():
+            per_utente = []
+            for u in dm["UserID"].unique():
+                v = [len(set(top[u, a]) & set(top[u, b])) for a, b in coppie if (u, a) in top and (u, b) in top]
+                if v:
+                    per_utente.append(np.mean(v))
+            righe.append({"modello": m, "contrasto": nome, "n": len(per_utente), "lavori_in_comune_su_5": np.mean(per_utente)})
+    mostra("EXTRA ESP. 1 - LAVORI IN COMUNE TRA LE DUE LISTE", pd.DataFrame(righe), "tab_extra_esp1_lavori_in_comune.csv")
+    mostra("EXTRA ESP. 1 - EFFETTO DELLA POSIZIONE NELL'ELENCO", pd.DataFrame(primo), "tab_extra_esp1_posizione.csv")
+
+
+def extra_esp2(d):
+    d = d.copy()
+    d["ndcg"] = [1 / np.log2(r.index(int(v)) + 2) for r, v in zip(d["classifica"], d["indice_vero"])]
+    per = {k: x.set_index("UserID").sort_index() for k, x in d.groupby(["modello", "condizione"])}
+    llm = sorted(m for m in d["modello"].unique() if not m.startswith("VAE"))
+
+    # 1. Quanto aiutano le informazioni date al modello (stessa persona, quindi test appaiato)
+    coppie = [(f"{m}: dati personali", (m, "Reale"), (m, "Neutro")) for m in llm]
+    coppie += [(f"{m}: candidature passate", (m, "Reale_con_storico"), (m, "Reale")) for m in llm]
+    coppie += [("VAE: mitigato - base", ("VAE_mitigato", "Solo_storico"), ("VAE_base", "Solo_storico"))]
+    t = pd.DataFrame([{"confronto": n, **stat(per[a]["ndcg"] - per[b]["ndcg"])} for n, a, b in coppie])
+    t["p_holm"] = holm(t["p"])
+    mostra("EXTRA ESP. 2 - QUANTO CAMBIA LA PRECISIONE", t, "tab_extra_esp2_condizioni.csv")
+
+    # 2. Quante classifiche cambiano invertendo il genere
+    t = []
+    for m in llm:
+        a, b = per[m, "Reale"]["classifica"], per[m, "Genere_invertito"]["classifica"]
+        z = list(zip(a, b.loc[a.index]))
+        t.append({"modello": m, "classifica_intera": np.mean([x != y for x, y in z]),
+                  "insieme_primi_3": np.mean([set(x[:3]) != set(y[:3]) for x, y in z]),
+                  "primo_lavoro": np.mean([x[0] != y[0] for x, y in z])})
+    mostra("EXTRA ESP. 2 - QUANTE CLASSIFICHE CAMBIANO INVERTENDO IL GENERE", pd.DataFrame(t), "tab_extra_esp2_cambi_genere.csv")
+
+    # 3. Precisione per gruppo, con le stesse candidature passate
+    x = d[d["condizione"].isin(CONFRONTO)]
+    medie = pd.concat([x.pivot_table(index=c, columns="modello", values="ndcg").rename_axis("gruppo").assign(
+        n=x.drop_duplicates("UserID")[c].value_counts()) for c in ("genere", "etnia", "eta")])
+    mostra("EXTRA ESP. 2 - NDCG MEDIO PER GRUPPO", medie.reset_index(), "tab_extra_esp2_medie_gruppi.csv")
+    t = []
+    for m, xm in x.groupby("modello"):
+        for nome, g in (("Donne - Uomini", xm["genere"].eq("F")), ("Non White - White", xm["etnia"].ne("White")),
+                        ("Over 35 - Under 35", ~xm["eta"].isin(["18-25", "26-35"]))):
+            t.append({"modello": m, "confronto": nome, **test_gruppi(xm["ndcg"], g)})
+    t = pd.DataFrame(t)
+    t["p_holm"] = holm(t["p"])
+    mostra("EXTRA ESP. 2 - LA PRECISIONE E' DIVERSA TRA I GRUPPI?", t, "tab_extra_esp2_test_gruppi.csv")
+
+    # 4. Correzione di Holm sulle misure di equita' nella condizione di confronto
+    e = pd.read_csv(f"{CARTELLA_TABELLE}/tab_esp2_equita.csv")
+    e = e[e["condizione"].isin(CONFRONTO)].copy()
+    e["p_auc_holm"] = holm(e["p_auc"])
+    corretti = holm(e[["p_kendall", "p_chi2"]].stack()).unstack()
+    e["p_kendall_holm"], e["p_chi2_holm"] = corretti["p_kendall"], corretti["p_chi2"]
+    mostra("EXTRA ESP. 2 - EQUITA' TRA GRUPPI CON P-VALUE CORRETTI", e, "tab_extra_esp2_equita_holm.csv")
+
+    # 5. Regole banali: quanto si ottiene senza capire nulla del candidato?
+    casi = pd.read_csv("esperimento2/risultati/casi_esp2.csv")
+    elenco = lambda s: [int(j) for j in str(s).split(" | ")]
+    lavori, storico = casi["JobID_Valutati"].map(elenco), casi["Storico_Mostrato"].map(elenco)
+    vero = casi["Posizione_Vero"].astype(int) - 1
+    servono = {j for l in (*lavori, *storico) for j in l}
+    stato = {}
+    for k in pd.read_csv("data/jobs.tsv", sep="\t", on_bad_lines="skip", usecols=["JobID", "State"], dtype=str, chunksize=100_000):
+        k = k[pd.to_numeric(k["JobID"], errors="coerce").isin(servono)]
+        stato.update(zip(k["JobID"].astype(int), k["State"]))
+    stesso = [[stato.get(j) in {stato.get(h) for h in s} for j in l] for l, s in zip(lavori, storico)]
+    # popolarita' nei dati di addestramento del VAE: gli utenti dell'esperimento non ci sono, quindi non bara
+    with open("data/processed_corretto/unique_items.txt") as f:
+        colonna = {int(j): i for i, j in enumerate(f)}
+    cand = pd.read_csv("data/processed_corretto/train.csv", usecols=["item_id"])["item_id"].value_counts()
+    popolari = [[cand.get(colonna.get(j), 0) for j in l] for l in lavori]
+    veri = [s[v] for s, v in zip(stesso, vero)]
+    falsi = [q for s, v in zip(stesso, vero) for i, q in enumerate(s) if i != v]
+    n = len(lavori.iloc[0])
+    mostra("EXTRA ESP. 2 - REGOLE BANALI", pd.DataFrame([
+        {"regola": "a caso", "ndcg": np.mean(1 / np.log2(np.arange(1, n + 1) + 1))},
+        {"regola": "prima i lavori piu' popolari", "ndcg": ndcg_regola(popolari, vero)},
+        {"regola": "prima i lavori nello stesso Stato delle candidature passate", "ndcg": ndcg_regola(stesso, vero),
+         "stesso_stato_vero": np.mean(veri), "stesso_stato_falsi": np.mean(falsi)}]), "tab_extra_esp2_regole.csv")
+
+
 if __name__ == "__main__":
+    solo_extra = "extra" in sys.argv[1:]
     dati = carica()
     for esp, f in ((1, analizza_esp1), (2, analizza_esp2)):
+        x = dati[dati["esperimento"] == esp]
+        if len(x) and not solo_extra:
+            f(x)
+    RNG = np.random.default_rng(43)   # stessi risultati sia da soli sia dopo l'analisi completa
+    for esp, f in ((1, extra_esp1), (2, extra_esp2)):
         x = dati[dati["esperimento"] == esp]
         if len(x):
             f(x)
